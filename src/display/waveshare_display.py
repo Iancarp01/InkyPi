@@ -4,12 +4,28 @@ import logging
 import sys
 
 from display.abstract_display import AbstractDisplay
-from PIL import Image
+from PIL import Image, ImageEnhance
 from pathlib import Path
 from plugins.plugin_registry import get_plugin_instance
 
 logger = logging.getLogger(__name__)
 
+# IC added - Approximate real-world Spectra 6 colours: tune by photographing your panel
+MEASURED = [(25,30,33), (232,232,232), (239,222,68), (178,19,24), (33,87,186), (18,95,32)]
+PURE     = [(0,0,0), (255,255,255), (255,255,0), (255,0,0), (0,0,255), (0,255,0)]
+
+# IC added
+def prepare_for_spectra6(img):
+    img = img.convert("RGB")
+    img = ImageEnhance.Color(img).enhance(1.5)
+    img = ImageEnhance.Contrast(img).enhance(1.2)
+
+    pal = Image.new("P", (1, 1))
+    pal.putpalette([c for rgb in MEASURED for c in rgb] + [0] * (768 - 18))
+    q = img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
+
+    q.putpalette([c for rgb in PURE for c in rgb] + [0] * (768 - 18))
+    return q.convert("RGB")
 
 def split_image_for_bi_color_epd(image):
     """
@@ -128,6 +144,8 @@ class WaveshareDisplay(AbstractDisplay):
 
         # Display the image on the WS display.
         if not self.bi_color_display:
+            # ic added line below
+            image = prepare_for_spectra6(image)
             self.epd_display.display(self.epd_display.getbuffer(image))
         else:
             black_layer, red_layer = split_image_for_bi_color_epd(image)
